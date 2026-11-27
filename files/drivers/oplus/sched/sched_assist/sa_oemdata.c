@@ -52,8 +52,8 @@ void android_vh_dup_task_struct_handler(void *unused,
 
 	if (!tsk || !orig)
 		return;
-	/* The required space has been allocated */
-	if (!IS_ERR_OR_NULL((void *)tsk->android_oem_data1[OTS_IDX]))
+	/* The required space has been allocated for this very task */
+	if (get_oplus_task_struct(tsk))
 		return;
 
 	ots = alloc_oplus_task_struct(tsk);
@@ -81,7 +81,9 @@ void android_vh_free_task_handler(void *unused, struct task_struct *tsk)
 	if (!tsk)
 		return;
 
-	ots = (struct oplus_task_struct *) READ_ONCE(tsk->android_oem_data1[OTS_IDX]);
+	ots = get_oplus_task_struct(tsk);
+	/* Clear a foreign or stale slot as well; never leave it behind. */
+	WRITE_ONCE(tsk->android_oem_data1[OTS_IDX], 0);
 	if (IS_ERR_OR_NULL(ots))
 		return;
 
@@ -223,7 +225,7 @@ static void alloc_ots_mem_for_all_threads(void)
 	for_each_process_thread(g, p) {
 		struct oplus_task_struct *ots = NULL;
 
-		ots = (struct oplus_task_struct *) READ_ONCE(p->android_oem_data1[OTS_IDX]);
+		ots = get_oplus_task_struct(p);
 		if (IS_ERR_OR_NULL(ots)) {
 			ots = alloc_oplus_task_struct(p);
 			if (!IS_ERR_OR_NULL(ots)) {
@@ -237,7 +239,7 @@ static void alloc_ots_mem_for_all_threads(void)
 		struct oplus_task_struct *ots = NULL;
 
 		p = cpu_rq(iter_cpu)->idle;
-		ots = (struct oplus_task_struct *) READ_ONCE(p->android_oem_data1[OTS_IDX]);
+		ots = get_oplus_task_struct(p);
 		if (IS_ERR_OR_NULL(ots)) {
 			ots = alloc_oplus_task_struct(p);
 			if (!IS_ERR_OR_NULL(ots)) {

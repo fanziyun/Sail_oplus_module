@@ -83,7 +83,11 @@ export CUSTOM_EXTERNAL_MODULES="https://github.com/<you>/Sail_oplus_module.git;a
      `trace_android_vh_binder_set_desc_bit()`
    - `binder_open()`：`filp->private_data = proc;` 后调用
      `trace_android_vh_binder_desc_init()`
-5. `include/trace/hooks/binder.h`：`struct rb_node;` 前置声明，
+5. `drivers/android/binder_internal.h`：在 `struct binder_transaction` 末尾追加
+   `u64 oplus_binder_data;`，OPLUS 的 per-transaction 状态改用它，不再与 ROM
+   预编译模块共用 `android_vendor_data1`（`millet_binder` 依赖该字段，删模块
+   会导致卡第一屏，不能走删模块的路）。
+6. `include/trace/hooks/binder.h`：`struct rb_node;` 前置声明，
    `#endif` 前追加三个 `DECLARE_HOOK`
 6. `$DEFCONFIG` 打开：
 
@@ -128,9 +132,17 @@ running custom module [before_build]: <url>
 ## 已知限制
 
 - 仅面向 **android13-5.15.194**（用户确认的目标基线）。
+- ColorOS ROM 预编译的 `mi_schedule.ko` 用 `task->android_oem_data1[0]` 存放魔数
+  `0xabcdabcdacbdadbc`、槽位 1 存自己的指针。模块因此把 OPLUS 的 `OTS_IDX`
+  设为 3，并在 `get_oplus_task_struct()` 里校验指针与归属，避免槽位冲突导致
+  启动 panic。详见 `docs/VERIFICATION.md`。
+- ROM 的 millet/binder 栈（`millet_binder`、`binder_gki`、`millet_core` 等）
+  在早期启动中必需，实测删除任一（哪怕只删 `millet_binder.ko`）都会卡第一屏。
+  模块不再尝试删除它们，而是给 `binder_transaction` 追加私有字段
+  `oplus_binder_data`，与 `android_vendor_data1` 彻底解耦。
 - 194 底座编出的 boot 在 K70 真机上黑屏的问题此前未解决（指南定位为底座/配置
-  问题）；本模块保证的是“注入结果与移植提交一致”，不保证 194 底座可开机。
-  真机问题应先用**不带 OPLUS 的同配置内核**做对照组二分。
+  问题）；本模块保证的是“注入结果与移植提交一致”，并已针对上述 oem_data
+  冲突加固，但真机可开机性仍以实测为准。
 - `sched_assist_locking.c` 在本树没有 `CONFIG_LOCKING_PROTECT`，编译为空对象，
   最小 UX 链路不依赖它。
 - `trans_ctrl.c` 未移植，`CONFIG_OPLUS_BINDER_TRANS_CTRL` 已从 Kconfig 移除。

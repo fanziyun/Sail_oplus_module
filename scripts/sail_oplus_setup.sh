@@ -28,16 +28,22 @@ sail_oplus_install_kernel_files() {
 }
 
 sail_oplus_patch_binder() {
-  local common_dir binder_c hooks_h
+  local common_dir binder_c hooks_h binder_internal_h
   common_dir="$(abk_common_dir)"
   binder_c="$common_dir/drivers/android/binder.c"
   hooks_h="$common_dir/include/trace/hooks/binder.h"
+  binder_internal_h="$common_dir/drivers/android/binder_internal.h"
 
   abk_require_file "$binder_c"
   abk_require_file "$hooks_h"
+  abk_require_file "$binder_internal_h"
 
   python3 "$MODULE_DIR/scripts/patch_binder_core.py" "$binder_c"
   python3 "$MODULE_DIR/scripts/patch_binder_hooks.py" "$hooks_h"
+  python3 "$MODULE_DIR/scripts/patch_binder_private_field.py" "$binder_internal_h"
+
+  grep -q "oplus_binder_data" "$binder_internal_h" \
+    || abk_die "binder_internal.h is missing the OPLUS private transaction field"
 
   # Fail the build instead of shipping a kernel without the OPLUS UX binder hooks.
   grep -q "trace_android_vh_binder_find_desc(proc, &new_ref->data.desc" "$binder_c" \

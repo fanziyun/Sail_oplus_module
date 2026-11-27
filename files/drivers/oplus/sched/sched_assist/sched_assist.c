@@ -7,6 +7,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/version.h>
+#include <linux/workqueue.h>
 #include <kernel/sched/sched.h>
 #include <trace/hooks/cgroup.h>
 #include <trace/hooks/signal.h>
@@ -183,6 +184,20 @@ void enable_sched_assist(int step) {
 }
 EXPORT_SYMBOL_GPL(enable_sched_assist);
 
+/*
+ * Enabling the UX hooks during early boot deadlocks on this ColorOS ROM:
+ * with sched_assist enabled from init the system hangs around 50 s and is
+ * reset by the hypervisor watchdog, while enabling it after boot is stable.
+ * Defer activation until userspace has settled.
+ */
+static void sa_deferred_enable_work(struct work_struct *work)
+{
+	enable_sched_assist(OPLUS_UX_HOOK_MASK);
+	ux_debug("sched assist deferred enable done\n");
+}
+
+static DECLARE_DELAYED_WORK(sa_deferred_enable, sa_deferred_enable_work);
+
 static int __init oplus_sched_assist_init(void)
 {
 	int ret;
@@ -206,7 +221,7 @@ static int __init oplus_sched_assist_init(void)
 		/* register a notifier to monitor task exit */
 		(*_profile_event_register)(PROFILE_TASK_EXIT, &process_exit_notifier_block);
 
-	enable_sched_assist(OPLUS_UX_HOOK_MASK);
+	schedule_delayed_work(&sa_deferred_enable, msecs_to_jiffies(90000));
 
 	ux_debug("sched assist init succeed!\n");
 	return 0;

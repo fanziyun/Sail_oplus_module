@@ -301,7 +301,14 @@ typedef void (*android_rvh_schedule_handler_t)(struct task_struct *prev,
 extern android_rvh_schedule_handler_t fbg_android_rvh_schedule_callback;
 
 #define ots_to_ts(ots)	(ots->task)
-#define OTS_IDX			0
+/*
+ * mi_schedule.ko (loaded from the vendor_boot ramdisk) tags
+ * task->android_oem_data1[0] with the magic 0xabcdabcdacbdadbc and keeps its
+ * own per-task pointer in slot 1.  Keep OPLUS off those two slots: sharing
+ * slot 0 made mi_schedule's magic look like a valid ots pointer and crashed
+ * enqueue_ux_thread during early boot.
+ */
+#define OTS_IDX			3
 #define ORQ_IDX			0
 
 static inline bool test_task_is_fair(struct task_struct *task)
@@ -335,6 +342,16 @@ static inline struct oplus_task_struct *get_oplus_task_struct(struct task_struct
 
 	ots = (struct oplus_task_struct *) READ_ONCE(t->android_oem_data1[OTS_IDX]);
 	if (IS_ERR_OR_NULL(ots))
+		return NULL;
+
+	/*
+	 * The oem_data slots are shared with prebuilt vendor modules.  A slot
+	 * can therefore hold a foreign tag or a stale pointer; only trust it
+	 * when it is a valid kernel address that still belongs to this task.
+	 */
+	if (!virt_addr_valid(ots))
+		return NULL;
+	if (READ_ONCE(ots->task) != t)
 		return NULL;
 
 	return ots;

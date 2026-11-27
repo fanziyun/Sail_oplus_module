@@ -90,6 +90,91 @@ sched/sched_assist/{sched_assist,sa_common,sa_sysfs,sa_exec,sa_fair,
 修复：模块在 `before_build` 同时写入 `$DEFCONFIG` 和 `$DEFCONFIG.orig`，两处
 都做 `=y` 校验。修复后重新 `--reseed` 构建即得到上述结果。
 
+## 真机黑屏：根因与修复（2026-11-27 首次刷机）
+
+首次把 194 镜像刷入 `vermeer`（PYB110，ColorOS 17）后黑屏。恢复原 `boot_a` 后，
+`/data/vendor/diag/last_kmsg` 保留了失败启动的完整日志（版本行
+`5.15.194-android13-11-g48ad4fb0f8da0-ab10020158-4k`，已留档到
+`docs/evidence/last_kmsg_194_failed_boot.txt`）：
+
+```
+[0.365964] Unable to handle kernel paging request at virtual address abcdabcdacbdae14
+[0.366450] pc : enqueue_ux_thread+0x58/0x1d8
+[0.366464] lr : android_rvh_enqueue_task_handler+0x1c/0x2c
+[0.366591] Call trace:
+           enqueue_ux_thread
+           android_rvh_enqueue_task_handler
+           __traceiter_android_rvh_enqueue_task
+           enqueue_task
+           wake_up_new_task
+           kernel_clone
+           kthreadd
+[0.366693] Kernel panic - not syncing: Oops: Fatal exception
+```
+
+反汇编定位到 `oplus_set_enqueue_time()` 中的 `ots->enqueue_time = ...`，其中
+`ots` 来自 `task->android_oem_data1[0]`，值为 `0xabcdabcdacbdadbc`——既不是
+NULL 也不在 `ERR_PTR` 区间，绕过了 `IS_ERR_OR_NULL()` 检查。
+
+### 冲突来源
+
+厂商预编译模块 `mi_schedule.ko`（来自 vendor_boot ramdisk）与 OPLUS 共用
+`android_oem_data1`：
+
+- `get_mi_task_struct()` 用 `task+3392`（槽位 0）存放魔数
+  `0xabcdabcdacbdadbc`，真正的 per-task 指针放在 `task+3400`（槽位 1）。
+- OPLUS 原本把 `oplus_task_struct *` 也放在槽位 0（`OTS_IDX 0`）。
+- `mi_schedule` 后写入的魔数被 OPLUS 当成指针解引用 → 早期启动即 panic。
+
+### 修复
+
+1. `OTS_IDX` 由 `0` 改为 `3`（槽位 1 被 `mi_schedule` 占用，槽位 2/4/5 在
+   vendor 模块里存在无关结构体的同名偏移命中，槽位 3 最干净）。
+2. `get_oplus_task_struct()` 增加双重校验：`virt_addr_valid(ots)` 且
+   `ots->task == t`；任何外来标签/陈旧指针都按“无 ots”处理，不再 panic。
+3. `sa_oemdata.c` 的 dup/free/全量补齐路径统一走该校验，free 时无条件清槽位。
+
+该冲突在原始 OPLUS（QCOM）树中不存在，因为那边 `mi_schedule` 与 sched_assist
+共享同一套 `oplus_task_struct` 约定；本移植运行在 ColorOS ROM 的预编译模块之上，
+必须显式避开其槽位。
+
+### 修复后重建验证
+
+`./rebuild.sh --reseed` 再次 `EXIT=0`，6 个配置仍全部 `=y`，15 个 OPLUS 目标
+文件全部生成。反汇编确认修复真的进入产物：
+
+```
+enqueue_ux_thread:
+    add  x20, x19, #3416        ; android_oem_data1[3]
+    ldar x24, [x20]
+    and  x8, x24, #0xffffc000000000
+    cmp  x8, #0xffffc000000000  ; virt_addr_valid 快路径
+    bl   pfn_is_map_memory      ; 确认落在线性映射
+    ldar x8, [x24, #64]         ; ots->task
+    cmp  x8, x19                ; 必须等于当前 task
+```
+
+新镜像 `android13-5.15.194-2025-12-boot.img`，
+sha256 `2fa1b8b2c0439d1825a0c0f58d38366434dc9de8e5d712ab529556eb0b54344f`。
+该版本尚待真机复测。
+
+## 真机对照：vendor 模块不能删
+
+后续在 `vermeer` 上做了三组对照（vbmeta flags=3 关闭 verity 的前提下）：
+
+| 刷入的 vendor_dlkm | 结果 |
+|---|---|
+| 原始镜像（逐字节同底包，md5 `92148a20…`） | 正常开机 |
+| 只重打、不删任何模块 | 正常开机 |
+| 只删 `millet_binder.ko`（min1） | 卡第一屏 |
+| 全删 7 个 millet/binder 模块 | 卡第一屏 |
+
+结论：ColorOS ROM 的早期启动依赖 millet/binder 栈，删除任何一个都会卡屏。因此
+放弃删模块的方案，改为给 `binder_transaction` 追加 OPLUS 私有字段
+`oplus_binder_data`，`binder_sched.c` 的 12 处访问全部改用它，
+`android_vendor_data1` 引用降为 0。重新 `--reseed` 构建 `EXIT=0`，6 个配置
+全部 `=y`，15 个 OPLUS 目标文件齐全，无编译错误。
+
 ## 失败路径验证（造分歧）
 
 把模板树的 `binder.c` 中 `new_ref->data.desc = ...` 锚点删除后执行

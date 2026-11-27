@@ -154,7 +154,7 @@ struct oplus_binder_struct *get_oplus_binder_struct(struct binder_transaction *t
 		return NULL;
 	}
 
-	obs = (struct oplus_binder_struct *)(t->android_vendor_data1);
+	obs = (struct oplus_binder_struct *)(t->oplus_binder_data);
 	if (!alloc) {
 		trace_binder_get_obs(t, obs, alloc, "no alloc");
 		return obs;
@@ -164,7 +164,7 @@ struct oplus_binder_struct *get_oplus_binder_struct(struct binder_transaction *t
 		return obs;
 	} else if (alloc) {
 		obs = alloc_oplus_binder_struct();
-		t->android_vendor_data1 = (unsigned long long)obs;
+		t->oplus_binder_data = (unsigned long long)obs;
 		trace_binder_get_obs(t, obs, alloc, "after alloc");
 		return obs;
 	} else {
@@ -176,7 +176,7 @@ static void set_obs_not_async_ux(struct binder_transaction *t, struct oplus_bind
 {
 	obs = (struct oplus_binder_struct *)OBS_NOT_ASYNC_UX_VALUE;
 	if (!IS_ERR_OR_NULL(t)) {
-		t->android_vendor_data1 = (unsigned long long)obs;
+		t->oplus_binder_data = (unsigned long long)obs;
 	}
 }
 
@@ -388,7 +388,7 @@ static void binder_ux_state_systrace(struct task_struct *from, struct task_struc
 				max_threads = proc->max_threads;
 			}
 			if (t && binder_is_sync_mode(t->flags)) {
-				t_vendordata = t->android_vendor_data1;
+				t_vendordata = t->oplus_binder_data;
 			}
 
 			memset(buf, 0, sizeof(buf));
@@ -453,20 +453,20 @@ static inline void set_sync_t_ux_state(struct binder_transaction *t, bool enable
 	}
 
 	/*
-	if t->android_vendor_data1 is occupied, stop use vendordata any more.
+	private oplus_binder_data is never shared with vendor modules.
 	*/
-	if (t->android_vendor_data1 & CHECK_T_VENDORDATA_OCCUPIED) {
+	if (t->oplus_binder_data & CHECK_T_VENDORDATA_OCCUPIED) {
 		sync_use_t_vendordata = 0;
 		return;
 	}
 
-	t->android_vendor_data1 &= (~T_SYNC_UX_MASK);
+	t->oplus_binder_data &= (~T_SYNC_UX_MASK);
 	if (enable) {
-		t->android_vendor_data1 |= T_IS_SYNC_UX;
+		t->oplus_binder_data |= T_IS_SYNC_UX;
 		binder_ux_state_systrace(current, NULL, STATE_SET_T_VENDORDATA,
 			LOG_BINDER_SYSTRACE_LVL0, t, NULL);
 	} else {
-		t->android_vendor_data1 |= T_NOT_SYNC_UX;
+		t->oplus_binder_data |= T_NOT_SYNC_UX;
 		binder_ux_state_systrace(current, NULL, STATE_UNSET_T_VENDORDATA,
 			LOG_BINDER_SYSTRACE_LVL0, t, NULL);
 	}
@@ -479,7 +479,7 @@ static inline bool is_sync_t_ux_state(struct binder_transaction *t,
 	if (!sync_use_t_vendordata || !sync || !t || !is_servicemg) {
 		return true;
 	}
-	if ((t->android_vendor_data1 & T_SYNC_UX_MASK) == T_IS_SYNC_UX)
+	if ((t->oplus_binder_data & T_SYNC_UX_MASK) == T_IS_SYNC_UX)
 		return true;
 	else
 		return false;
@@ -1093,7 +1093,7 @@ static void android_vh_binder_buffer_release_handler(void *unused,
 
 static void android_vh_free_oplus_binder_struct_handler(void *unused, struct binder_transaction *t)
 {
-	struct oplus_binder_struct *obs = (struct oplus_binder_struct *)(t->android_vendor_data1);
+	struct oplus_binder_struct *obs = (struct oplus_binder_struct *)(t->oplus_binder_data);
 
 	if (unlikely(!g_async_ux_enable)) {
 		return;
@@ -1104,7 +1104,7 @@ static void android_vh_free_oplus_binder_struct_handler(void *unused, struct bin
 	}
 	trace_binder_t_obs(t, obs, "free_obs");
 	free_oplus_binder_struct(obs);
-	t->android_vendor_data1 = 0;
+	t->oplus_binder_data = 0;
 }
 
 static bool binder_dynamic_enqueue_work_ilocked(struct binder_work *work,

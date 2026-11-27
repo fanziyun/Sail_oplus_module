@@ -52,6 +52,21 @@ trace_android_vh_binder_set_desc_bit(ref->proc, ref->data.desc);
 trace_android_vh_binder_desc_init(proc);
 ```
 
+### 3.1 binder 私有事务字段（ColorOS ROM 必需）
+
+`struct binder_transaction` 只有一个 `ANDROID_VENDOR_DATA(1)`，ColorOS 预编译的
+millet/binder 栈也用它。实测删除 millet（哪怕只删 `millet_binder.ko`）会导致
+卡第一屏，因此不能走删模块的路。模块在 `binder_internal.h` 的
+`struct binder_transaction` 末尾追加：
+
+```c
+	u64 oplus_binder_data;
+```
+
+`binder_sched.c` 中所有 `t->android_vendor_data1` 全部改用
+`t->oplus_binder_data`。字段追加在结构体末尾，既有字段偏移不变，预编译模块不受
+影响；async UX 功能完整保留。
+
 ## 3. 配置
 
 模块只启用最小 UX 链路的 6 项：
