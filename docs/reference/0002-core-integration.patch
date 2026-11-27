@@ -1,0 +1,110 @@
+diff --git a/arch/arm64/configs/oplus_ux.fragment b/arch/arm64/configs/oplus_ux.fragment
+new file mode 100644
+index 000000000..69a04c0da
+--- /dev/null
++++ b/arch/arm64/configs/oplus_ux.fragment
+@@ -0,0 +1,6 @@
++CONFIG_OPLUS_FEATURE_EAS_OPT=y
++CONFIG_OPLUS_FEATURE_FAKE_CAP=y
++CONFIG_OPLUS_FEATURE_SCHED_ASSIST=y
++CONFIG_OPLUS_CPU_AUDIO_PERF=y
++CONFIG_OPLUS_BINDER_STRATEGY=y
++CONFIG_OPLUS_BINDER_REF_OPT=y
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index 0d399ddaa..4ad18fe75 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -236,4 +236,6 @@ source "drivers/interconnect/Kconfig"
+ source "drivers/counter/Kconfig"
+ 
+ source "drivers/most/Kconfig"
++
++source "drivers/oplus/Kconfig"
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+index a110338c8..ff3915d1d 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -187,3 +187,4 @@ obj-$(CONFIG_GNSS)		+= gnss/
+ obj-$(CONFIG_INTERCONNECT)	+= interconnect/
+ obj-$(CONFIG_COUNTER)		+= counter/
+ obj-$(CONFIG_MOST)		+= most/
++obj-y				+= oplus/
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index 8e1bd0780..d9b2883f2 100644
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -1237,6 +1237,7 @@ static struct binder_ref *binder_get_ref_for_node_olocked(
+ 	struct rb_node *parent = NULL;
+ 	struct binder_ref *ref;
+ 	struct rb_node *n;
++	bool create_desc = true;
+ 
+ 	while (*p) {
+ 		parent = *p;
+@@ -1260,6 +1261,11 @@ static struct binder_ref *binder_get_ref_for_node_olocked(
+ 	rb_insert_color(&new_ref->rb_node_node, &proc->refs_by_node);
+ 
+ 	new_ref->data.desc = (node == context->binder_context_mgr_node) ? 0 : 1;
++	trace_android_vh_binder_find_desc(proc, &new_ref->data.desc,
++		&new_ref->rb_node_desc, &create_desc);
++	if (!create_desc)
++		goto skip_create_desc;
++
+ 	for (n = rb_first(&proc->refs_by_desc); n != NULL; n = rb_next(n)) {
+ 		ref = rb_entry(n, struct binder_ref, rb_node_desc);
+ 		if (ref->data.desc > new_ref->data.desc)
+@@ -1282,6 +1288,7 @@ static struct binder_ref *binder_get_ref_for_node_olocked(
+ 	rb_link_node(&new_ref->rb_node_desc, parent, p);
+ 	rb_insert_color(&new_ref->rb_node_desc, &proc->refs_by_desc);
+ 
++skip_create_desc:
+ 	binder_node_lock(node);
+ 	hlist_add_head(&new_ref->node_entry, &node->refs);
+ 
+@@ -1305,6 +1312,7 @@ static void binder_cleanup_ref_olocked(struct binder_ref *ref)
+ 
+ 	rb_erase(&ref->rb_node_desc, &ref->proc->refs_by_desc);
+ 	rb_erase(&ref->rb_node_node, &ref->proc->refs_by_node);
++	trace_android_vh_binder_set_desc_bit(ref->proc, ref->data.desc);
+ 
+ 	binder_node_inner_lock(ref->node);
+ 	if (ref->data.strong)
+@@ -6119,6 +6127,7 @@ static int binder_open(struct inode *nodp, struct file *filp)
+ 	INIT_LIST_HEAD(&proc_wrapper(proc)->delivered_freeze);
+ 	INIT_LIST_HEAD(&proc->waiting_threads);
+ 	filp->private_data = proc;
++	trace_android_vh_binder_desc_init(proc);
+ 
+ 	mutex_lock(&binder_procs_lock);
+ 	hlist_for_each_entry(itr, &binder_procs, proc_node) {
+diff --git a/include/trace/hooks/binder.h b/include/trace/hooks/binder.h
+index 147272441..196de7d4d 100644
+--- a/include/trace/hooks/binder.h
++++ b/include/trace/hooks/binder.h
+@@ -23,6 +23,7 @@ struct binder_transaction_data;
+ struct task_struct;
+ struct binder_work;
+ struct binder_buffer;
++struct rb_node;
+ 
+ DECLARE_HOOK(android_vh_binder_transaction_init,
+ 	TP_PROTO(struct binder_transaction *t),
+@@ -152,6 +153,17 @@ DECLARE_HOOK(android_vh_binder_has_special_work_ilocked,
+ 	TP_PROTO(struct binder_thread *thread, bool do_proc_work, bool *has_work),
+ 	TP_ARGS(thread, do_proc_work, has_work));
+ 
++DECLARE_HOOK(android_vh_binder_find_desc,
++	TP_PROTO(struct binder_proc *proc, uint32_t *ref_desc,
++		struct rb_node *nd_desc, bool *loop),
++	TP_ARGS(proc, ref_desc, nd_desc, loop));
++DECLARE_HOOK(android_vh_binder_set_desc_bit,
++	TP_PROTO(struct binder_proc *proc, uint32_t ref_desc),
++	TP_ARGS(proc, ref_desc));
++DECLARE_HOOK(android_vh_binder_desc_init,
++	TP_PROTO(struct binder_proc *proc),
++	TP_ARGS(proc));
++
+ #endif /* _TRACE_HOOK_BINDER_H */
+ /* This part must be outside protection */
+ #include <trace/define_trace.h>

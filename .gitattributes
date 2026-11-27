@@ -1,0 +1,12 @@
+# Scripts and docs are LF.
+* text=auto eol=lf
+
+# The OPLUS driver tree is imported byte-identically from port commit
+# 8840355ac. That commit stores three files with CRLF line endings, so the
+# tree must never be normalized, or the overlay stops matching the commit.
+files/drivers/oplus/** -text
+
+*.png binary
+*.jpg binary
+*.gz binary
+*.zip binary

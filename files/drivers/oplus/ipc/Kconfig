@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config OPLUS_BINDER_STRATEGY
+	bool "OPLUS binder UX strategy"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_BINDER_PRIO_SKIP
+	bool "OPLUS binder priority skip"
+	default n
+	depends on OPLUS_BINDER_STRATEGY
+
+config OPLUS_BINDER_REF_OPT
+	bool "OPLUS binder reference descriptor optimization"
+	default y
+	depends on OPLUS_BINDER_STRATEGY

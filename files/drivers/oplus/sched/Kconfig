@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config OPLUS_FEATURE_EAS_OPT
+	bool "OPLUS EAS optimization (fake capacity)"
+	default n
+
+config OPLUS_FEATURE_FAKE_CAP
+	bool "OPLUS fake capacity adjustment"
+	default y
+	depends on OPLUS_FEATURE_EAS_OPT
+
+config OPLUS_FEATURE_SCHED_ASSIST
+	bool "OPLUS scheduler assist (UX tasks)"
+	default n
+
+config OPLUS_FEATURE_SCHED_DDL
+	bool "OPLUS deadline scheduling"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_FEATURE_LOADBALANCE
+	bool "OPLUS load balance"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_FEATURE_PIPELINE
+	bool "OPLUS pipeline placement"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_SCHED_GROUP_OPT
+	bool "OPLUS task group optimization"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_FEATURE_SCHED_SPREAD
+	bool "OPLUS schedule spread"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_FEATURE_CPU_JANKINFO
+	bool "OPLUS CPU jank info"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_CPU_AUDIO_PERF
+	bool "OPLUS audio performance nodes"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_FEATURE_BAN_APP_SET_AFFINITY
+	bool "OPLUS ban app set affinity"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST
+
+config OPLUS_SYSTEM_KERNEL_QCOM
+	bool "OPLUS on Qualcomm system kernel (hooks called from WALT core)"
+	default n
+	depends on OPLUS_FEATURE_SCHED_ASSIST

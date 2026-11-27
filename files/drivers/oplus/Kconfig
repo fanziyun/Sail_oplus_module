@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menu "OPLUS scheduling and binder support"
+
+source "drivers/oplus/sched/Kconfig"
+source "drivers/oplus/ipc/Kconfig"
+
+endmenu

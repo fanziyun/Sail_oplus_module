@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+This repository ships kernel source derived from the OPLUS UX scheduling stack
+(Copyright (C) 2020 Oplus. All rights reserved.), together with build scripts
+that are original to this repository.
+
+All kernel source files retain their original SPDX-License-Identifier headers.
+The combined work is distributed under the GNU General Public License,
+version 2 only (GPL-2.0-only).
+
+The full text of GPL-2.0 is available at:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+and in the Linux kernel source tree at COPYING (GPL-2.0 WITH Linux-syscall-note).
