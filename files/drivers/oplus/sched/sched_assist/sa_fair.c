@@ -505,7 +505,7 @@ bool set_ux_task_to_prefer_cpu_before(struct task_struct *task, int *orig_target
 
 	if (!invalid_target) {
 		orig_rq = cpu_rq(*orig_target_cpu);
-		orig_orq = (struct oplus_rq *) orig_rq->android_oem_data1;
+		orig_orq = get_oplus_rq(orig_rq);
 		orig_cls_id = topology_physical_package_id(*orig_target_cpu);
 	}
 	if (!invalid_target && !test_task_ux(orig_rq->curr) && !orq_has_ux_tasks(orig_orq) && !orig_rq->rt.rt_nr_running
@@ -530,7 +530,7 @@ retry:
 		&ux_cputopo.sched_cls[cls_nr].cpus);
 	for_each_cpu(cpu, &search_cpus) {
 		rq = cpu_rq(cpu);
-		orq = (struct oplus_rq *) rq->android_oem_data1;
+		orq = get_oplus_rq(rq);
 
 		if (cls_nr == 0 && !task_fits_capacity(task, rq->cpu_capacity))
 			break;
@@ -884,6 +884,9 @@ void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, struct 
 	if (unlikely(!global_sched_assist_enabled))
 		return;
 
+	if (unlikely(!orq))
+		return;
+
 	spin_lock_irqsave(orq->ux_list_lock, irqflag);
 	smp_mb__after_spinlock();
 	if (!orq_has_ux_tasks(orq)) {
@@ -917,6 +920,22 @@ void oplus_replace_next_task_fair(struct rq *rq, struct task_struct **p, struct 
 			 *	  it currently holds rq->lock;
 			 */
 			/* WARN_ON(1); */
+			continue;
+		}
+
+		/*
+		 * Only a task actually queued on this rq may be forced as the
+		 * next one: replacing with a stale ux_list entry (sleeping or
+		 * migrated) would make pick_next_task_fair()/set_next_entity()
+		 * operate on an entity that is not in the cfs rb-tree.
+		 */
+		if (unlikely(temp == rq->curr)) {
+			put_task_struct(temp);
+			continue;
+		}
+		if (unlikely(!task_on_rq_queued(temp))) {
+			update_ux_timeline_task_removal(orq, ots, NULL, false);
+			put_task_struct(temp);
 			continue;
 		}
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_AUDIO_OPT)
@@ -1294,6 +1313,8 @@ void android_rvh_check_preempt_tick_handler(void *unused, struct task_struct *ta
 
 	rq = task_rq(task);
 	orq = get_oplus_rq(rq);
+	if (unlikely(!orq))
+		return;
 
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_AUDIO_OPT)
 	if (is_audio_scene() && test_bit(IM_FLAG_AUDIO_CAMERA_HAL, &ots->im_flag))

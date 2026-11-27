@@ -184,6 +184,14 @@ bool is_webview(struct task_struct *p)
 }
 #endif
 
+/*
+ * Keep our per-cpu oplus_rq pointer out of rq->android_oem_data1: those
+ * slots are shared with the ColorOS prebuilt scheduler modules (sched_walt,
+ * metis, mi_schedule), and a single overwritten slot turns orq->ux_list_lock
+ * into a bogus spinlock, corrupting the scheduler state under load.
+ */
+static DEFINE_PER_CPU(struct oplus_rq *, oplus_rq_ptr);
+
 struct oplus_rq *get_oplus_rq(struct rq *rq)
 {
 	struct oplus_rq *orq = NULL;
@@ -191,7 +199,7 @@ struct oplus_rq *get_oplus_rq(struct rq *rq)
 	if (!rq)
 		return NULL;
 
-	orq = (struct oplus_rq *) READ_ONCE(rq->android_oem_data1[ORQ_IDX]);
+	orq = READ_ONCE(per_cpu(oplus_rq_ptr, cpu_of(rq)));
 	if (IS_ERR_OR_NULL(orq))
 		return NULL;
 
@@ -930,7 +938,7 @@ void sched_assist_init_oplus_rq(void)
 		per_cpu(task_lb_count, cpu_of(rq)).background_high = 0;
 #endif /* CONFIG_OPLUS_FEATURE_SCHED_SPREAD */
 		smp_mb();
-		WRITE_ONCE(rq->android_oem_data1[ORQ_IDX], (u64) orq);
+		WRITE_ONCE(per_cpu(oplus_rq_ptr, cpu_of(rq)), orq);
 	}
 
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_SCHED_SPREAD)
