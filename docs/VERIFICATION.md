@@ -175,6 +175,23 @@ sha256 `2fa1b8b2c0439d1825a0c0f58d38366434dc9de8e5d712ab529556eb0b54344f`。
 `android_vendor_data1` 引用降为 0。重新 `--reseed` 构建 `EXIT=0`，6 个配置
 全部 `=y`，15 个 OPLUS 目标文件齐全，无编译错误。
 
+## 最小化部署：sched_assist 延迟启用
+
+真机运行时二分结果：
+
+| 配置 | 结果 |
+|---|---|
+| 开机即启用 `sched_assist`（init 自动调用） | 约 50 秒硬挂死，hypervisor watchdog 复位 |
+| 启动后运行时写 `sched_assist_enabled=1` | 稳定存活 120 秒以上 |
+| 关闭 `async_ux_enable` | 仍在约 50 秒挂死，排除 async UX |
+
+因此当前最小可用部署改为：init 阶段不启用，`schedule_delayed_work` 延迟
+90 秒后在系统完成启动、负载稳定时自动调用
+`enable_sched_assist(OPLUS_UX_HOOK_MASK)`。UX 加速在开机约 90 秒后生效；
+启动期不再触发挂死。后续定位到根因后应改回开机即启用。
+
+模块仓库：https://github.com/fanziyun/Sail_oplus_module
+
 ## 失败路径验证（造分歧）
 
 把模板树的 `binder.c` 中 `new_ref->data.desc = ...` 锚点删除后执行

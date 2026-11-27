@@ -37,10 +37,10 @@ export CUSTOM_EXTERNAL_MODULES="/abs/path/Sail_oplus_module;after_patch|/abs/pat
 ```
 
 本地路径必须是绝对路径，或相对 `ROOT_DIR` 且以 `./` / `../` 开头；已发布到
-Git 仓库后可直接换成 URL：
+Git 仓库后可直接换成 URL（当前仓库）：
 
 ```sh
-export CUSTOM_EXTERNAL_MODULES="https://github.com/<you>/Sail_oplus_module.git;after_patch|https://github.com/<you>/Sail_oplus_module.git;before_build"
+export CUSTOM_EXTERNAL_MODULES="https://github.com/fanziyun/Sail_oplus_module.git;after_patch|https://github.com/fanziyun/Sail_oplus_module.git;before_build"
 ```
 
 也可以使用 `ci-build-parity` skill 的 `scripts/add-custom-module.sh` 修改清单；
