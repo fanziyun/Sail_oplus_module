@@ -96,7 +96,16 @@ static int register_scheduler_vendor_hooks(void)
 
 #ifndef CONFIG_OPLUS_SYSTEM_KERNEL_QCOM
 	REGISTER_TRACE_RVH(android_rvh_check_preempt_wakeup, android_rvh_check_preempt_wakeup_handler);
-	REGISTER_TRACE_RVH(android_rvh_replace_next_task_fair, android_rvh_replace_next_task_fair_handler);
+	/*
+	 * Do NOT register android_rvh_replace_next_task_fair on this base.
+	 * The handler forces a UX task as next and calls set_next_entity()
+	 * from the hook; on the ACK GKI fair.c this ends up double-dequeuing
+	 * cfs_rq entities (pick_next_task_fair -> set_next_entity -> rb_erase:
+	 * NULL write), which panics under load within ~1-2 minutes. OPLUS's
+	 * own QCOM kernels skip this hook as well and patch fair.c instead,
+	 * which we cannot do from an external module, so the hook stays off
+	 * and UX tasks are still boosted via place_entity / prefer-cpu.
+	 */
 #endif
 
 	/* register vender hook in kernel/sched/topology.c */
